@@ -55,4 +55,13 @@ export class ContactsApi {
   mergeContact(contactId: number, intoContactId: number): Observable<ContactDto> {
     return this.http.post<ContactDto>(`${this.base}/contacts/${contactId}/merge`, { intoContactId });
   }
+
+  /**
+   * "None of these are them": stop asking about a claim in Needs review.
+   * Backend: POST /api/contacts/claims/{claimId}/dismiss. 204, or 404 for a
+   * claim on someone else's receipt.
+   */
+  dismissClaim(claimId: number): Observable<void> {
+    return this.http.post<void>(`${this.base}/contacts/claims/${claimId}/dismiss`, {});
+  }
 }

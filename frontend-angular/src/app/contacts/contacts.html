@@ -3,9 +3,42 @@
     <h1>Contacts</h1>
   </div>
 
-  @if (duplicates().length) {
+  @if (claims().length || duplicates().length) {
     <section class="review" aria-labelledby="review-title">
       <h2 id="review-title" class="section-title">Needs review</h2>
+      @for (claim of claims(); track claim.claimId) {
+        @let people = suggestions(claim);
+        <article class="dup">
+          <div class="claim__head">
+            <app-contact-avatar [name]="claim.claimer.displayName" />
+            <div class="claim__who">
+              <h3 class="dup__title">{{ claim.claimer.displayName }} joined as {{ claim.claimedAs }}</h3>
+              <span class="claim__when">
+                On <a [routerLink]="['/app/receipts', claim.receiptId]">a receipt</a>, {{ claimedOn(claim) }}
+              </span>
+            </div>
+          </div>
+          <p class="dup__hint">{{ question(claim) }}</p>
+          <ul class="claim__people">
+            @for (c of people; track c.contactId) {
+              <li class="suggestion">
+                <a class="suggestion__text" [routerLink]="['/app/contacts', c.contactId]">
+                  <span class="suggestion__name">{{ c.displayName }}</span>
+                  <span class="suggestion__meta">{{ meta(c) }}</span>
+                </a>
+                <button mat-stroked-button (click)="confirmClaim(claim, c)" [disabled]="busy()">
+                  Same person
+                </button>
+              </li>
+            }
+          </ul>
+          <div class="dup__actions">
+            <button mat-button (click)="dismissClaim(claim)" [disabled]="busy()">
+              {{ people.length === 1 ? 'Not the same person' : 'None of them' }}
+            </button>
+          </div>
+        </article>
+      }
       @for (group of duplicates(); track group.contacts[0].contactId) {
         <article class="dup">
           <h3 class="dup__title">{{ group.contacts.length }} contacts named {{ group.displayName }}</h3>
@@ -54,10 +87,11 @@
     @case ('ok') {
       @if (s.data.length === 0) {
         <p class="empty">
-          No contacts yet. Everyone you add to a receipt you uploaded shows up here.
+          No contacts yet. Everyone you add to a receipt you upload shows up here, and so
+          does anyone who joins one through a share link.
         </p>
       } @else {
-        @if (duplicates().length) {
+        @if (claims().length || duplicates().length) {
           <h2 class="section-title">Everyone</h2>
         }
         <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">

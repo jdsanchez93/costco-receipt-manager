@@ -18,6 +18,8 @@ import { StatusBadge } from '../status-badge/status-badge';
 export class MemberTotals {
   readonly items = input.required<EnrichedItem[]>();
   readonly members = input.required<MemberSummary[]>();
+  /** Marks this member's row — the shared view's "Which one are you?". */
+  readonly highlightMemberId = input<number | null>(null);
 
   readonly totals = computed(() => computeMemberTotals(this.items(), this.members()));
 

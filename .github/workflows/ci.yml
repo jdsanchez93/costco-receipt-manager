@@ -67,6 +67,14 @@ jobs:
         working-directory: api/CostcoReceipts.Migration
         run: dotnet build CostcoReceipts.Migration.csproj -warnaserror
 
+      # The API in-process against a throwaway MariaDB 11.8 that Testcontainers
+      # starts in the runner's Docker, migrated as a deploy would. That's what
+      # the claim and merge races need: the real unique indexes, FKs and
+      # snapshot isolation, not an in-memory stand-in.
+      - name: Test API
+        working-directory: api/CostcoReceipts.Api.Tests
+        run: dotnet test CostcoReceipts.Api.Tests.csproj -warnaserror
+
       # Pinned to match the EF Core 10 packages in CostcoReceipts.Api.csproj.
       - name: Install dotnet-ef
         run: |

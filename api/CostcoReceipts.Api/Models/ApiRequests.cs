@@ -53,6 +53,12 @@ public class MergeContactRequest
     public long IntoContactId { get; set; }
 }
 
+/// <summary>"That's me": the spot on the receipt behind a share link that the caller is taking.</summary>
+public class ClaimMemberRequest
+{
+    public long MemberId { get; set; }
+}
+
 public class UpdateItemAssignmentRequest
 {
     /// <summary>ReceiptMember ids (not user ids). Replaces the current assignment set.</summary>
@@ -92,7 +98,8 @@ public class ReceiptShareDto
     public DateTime CreatedAt { get; set; }
     public DateTime ExpiresAt { get; set; }
     public bool IsActive { get; set; }
-    public int CurrentUses { get; set; }
+    /// <summary>How many people have joined the receipt through this link and are still on it as themselves.</summary>
+    public int ClaimCount { get; set; }
 }
 
 public class UpdateMeRequest

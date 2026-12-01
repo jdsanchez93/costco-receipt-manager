@@ -1,8 +1,10 @@
 <div class="items__list">
   @for (item of items(); track item.id) {
+    @let mine = highlightMemberId() !== null && item.assignedMemberIds.includes(highlightMemberId()!);
     <article
       class="item"
-      [class.item--selected]="selectable() && selectedIds().has(item.id)">
+      [class.item--selected]="selectable() && selectedIds().has(item.id)"
+      [class.item--mine]="mine">
       <div class="item__main">
         @if (selectable()) {
           <mat-checkbox

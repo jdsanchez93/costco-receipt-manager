@@ -57,6 +57,8 @@ export class ReceiptMembers implements OnInit {
   busy = signal(false);
   /** Id of the member whose row is showing the inline "confirm remove" prompt. */
   pendingRemovalId = signal<number | null>(null);
+  /** Id of the member whose row is asking whether to unlink their claim. */
+  pendingUnlinkId = signal<number | null>(null);
 
   /** The uploader's address book; empty for anyone else, and until it loads. */
   contacts = signal<ContactDto[]>([]);
@@ -189,6 +191,32 @@ export class ReceiptMembers implements OnInit {
         this.snackBar.open(this.errorText(err, 'Could not remove member.'), 'Dismiss', {
           duration: 4000,
         });
+      },
+    });
+  }
+
+  /**
+   * Undoes a claim: the member goes back to being the placeholder they
+   * claimed through a share link, with the same role and items.
+   */
+  confirmUnlink(member: ReceiptMemberDto): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+
+    this.api.unlinkMember(this.receiptId(), member.id).subscribe({
+      next: res => {
+        this.membersChange.emit(this.members().map(m => (m.id === member.id ? res.member : m)));
+        this.busy.set(false);
+        this.pendingUnlinkId.set(null);
+        this.loadContacts();
+        this.snackBar.open(`Unlinked ${member.displayName}. ${res.member.displayName} is back.`, 'Dismiss', {
+          duration: 3000,
+        });
+      },
+      error: err => {
+        this.busy.set(false);
+        this.pendingUnlinkId.set(null);
+        this.snackBar.open(this.errorText(err, 'Could not unlink them.'), 'Dismiss', { duration: 4000 });
       },
     });
   }

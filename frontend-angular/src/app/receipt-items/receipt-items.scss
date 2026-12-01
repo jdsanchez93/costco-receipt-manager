@@ -23,6 +23,14 @@
   color: var(--mat-sys-on-secondary-container);
 }
 
+// One of the viewer's own items, once they've said who they are. An inset
+// edge rather than a fill, so it still reads beside a selection.
+.item--mine {
+  box-shadow: inset 4px 0 0 var(--mat-sys-primary);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
 .item__main {
   display: flex;
   align-items: flex-start;

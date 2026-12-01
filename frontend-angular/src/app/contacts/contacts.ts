@@ -11,18 +11,19 @@ import { RouterLink } from '@angular/router';
 import { concatMap, from } from 'rxjs';
 
 import { ContactsApi } from '../api/contacts-api';
-import { ContactDto, DuplicateContactsDto } from '../api/types';
+import { ClaimReviewDto, ContactDto, DuplicateContactsDto } from '../api/types';
 import { ConfirmDialog, ConfirmDialogData } from '../confirm-dialog/confirm-dialog';
 import { Loadable } from '../receipts/receipt-view';
 import { ContactAvatar } from './contact-avatar';
-import { contactMeta, plural } from './contact-format';
+import { contactMeta, plural, shortDate } from './contact-format';
 import { ContactReview } from './contact-review';
 import { errorText } from './errors';
 
 /**
- * The address book: "Needs review" on top — placeholders that share a name
- * — then everyone, most recently used first, searchable. The caller's own
- * contact is never in it.
+ * The address book: "Needs review" on top — people who joined a receipt
+ * through a share link, who may be a placeholder elsewhere too, then
+ * placeholders that share a name — then everyone, most recently used
+ * first, searchable. The caller's own contact is never in it.
  */
 @Component({
   selector: 'app-contacts',
@@ -46,6 +47,7 @@ export class Contacts {
   private locale = inject(LOCALE_ID);
   private review = inject(ContactReview);
 
+  readonly claims = this.review.claims;
   readonly duplicates = this.review.duplicates;
 
   state = signal<Loadable<ContactDto[]>>({ kind: 'loading' });
@@ -77,6 +79,74 @@ export class Contacts {
   /** A row's second line: how much they're used, which is what tells two Johns apart. */
   meta(c: ContactDto): string {
     return contactMeta(c, this.locale);
+  }
+
+  /** Who a claim asks about: the placeholder they claimed first, then its namesakes. */
+  suggestions(claim: ClaimReviewDto): ContactDto[] {
+    return claim.placeholder ? [claim.placeholder, ...claim.sameName] : claim.sameName;
+  }
+
+  claimedOn(claim: ClaimReviewDto): string {
+    return shortDate(claim.claimedAt, this.locale);
+  }
+
+  /** "Is Jane the John on your 4 other receipts?" */
+  question(claim: ClaimReviewDto): string {
+    const who = claim.claimer.displayName;
+    const [only, ...more] = this.suggestions(claim);
+    if (more.length > 0) return `Is ${who} any of these people too?`;
+    return only === claim.placeholder
+      ? `Is ${who} the ${claim.claimedAs} on your ${plural(only.receiptCount, 'other receipt')}?`
+      : `Is ${who} also this other ${claim.claimedAs}?`;
+  }
+
+  /** "Same person": the placeholder becomes the claimer, everywhere. */
+  confirmClaim(claim: ClaimReviewDto, c: ContactDto): void {
+    if (this.busy()) return;
+    const into = claim.claimer.displayName;
+    this.dialog
+      .open<ConfirmDialog, ConfirmDialogData, boolean>(ConfirmDialog, {
+        data: {
+          title: `Merge ${c.displayName} into ${into}?`,
+          message:
+            `${c.displayName}'s ${plural(c.receiptCount, 'receipt')} will list ${into} instead, with the ` +
+            `same items, and ${c.displayName} will be removed from your contacts. This can't be undone.`,
+          confirmLabel: 'Merge',
+        },
+      })
+      .afterClosed()
+      .subscribe(ok => {
+        if (ok !== true) return;
+        this.busy.set(true);
+        this.api.mergeContact(c.contactId, claim.claimer.contactId).subscribe({
+          next: () => {
+            this.busy.set(false);
+            this.snackBar.open(`Merged ${c.displayName} into ${into}.`, 'Dismiss', { duration: 3000 });
+            this.load();
+          },
+          error: err => {
+            this.busy.set(false);
+            this.snackBar.open(errorText(err, 'Could not merge them.'), 'Dismiss', { duration: 4000 });
+            this.load();
+          },
+        });
+      });
+  }
+
+  /** "None of them": stop asking. Any namesakes go back to being duplicates, if they are. */
+  dismissClaim(claim: ClaimReviewDto): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.api.dismissClaim(claim.claimId).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.load();
+      },
+      error: err => {
+        this.busy.set(false);
+        this.snackBar.open(errorText(err, 'Could not dismiss that.'), 'Dismiss', { duration: 4000 });
+      },
+    });
   }
 
   /** Folds every contact in the group into its most recently used one. */

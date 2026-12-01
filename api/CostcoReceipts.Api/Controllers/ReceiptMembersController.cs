@@ -2,6 +2,7 @@ using CostcoReceipts.Api.Authorization;
 using CostcoReceipts.Api.Data;
 using CostcoReceipts.Api.Data.Entities;
 using CostcoReceipts.Api.Models;
+using CostcoReceipts.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -16,10 +17,12 @@ public class ReceiptMembersController : ControllerBase
     private const int MaxDisplayNameLength = 256;
 
     private readonly AppDbContext _db;
+    private readonly MemberClaims _claims;
 
-    public ReceiptMembersController(AppDbContext db)
+    public ReceiptMembersController(AppDbContext db, MemberClaims claims)
     {
         _db = db;
+        _claims = claims;
     }
 
     [HttpGet]
@@ -32,10 +35,11 @@ public class ReceiptMembersController : ControllerBase
             .ThenInclude(c => c.User)
             .Where(m => m.ReceiptId == receiptId)
             .OrderBy(m => m.AddedAt)
-            .Select(m => ReceiptMemberDto.From(m))
             .ToListAsync(ct);
+        var claimedAs = await _claims.ClaimedAsAsync(
+            receiptId, members.Select(m => (m.Id, m.Contact.UserId)), ct);
 
-        return Ok(members);
+        return Ok(members.Select(m => ReceiptMemberDto.From(m, claimedAs.GetValueOrDefault(m.Id))));
     }
 
     /// <summary>
@@ -171,11 +175,47 @@ public class ReceiptMembersController : ControllerBase
         member.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
 
+        var claimedAs = await _claims.ClaimedAsAsync(receiptId, [(member.Id, member.Contact.UserId)], ct);
         return Ok(new
         {
             message = "Member role updated successfully",
-            member = ReceiptMemberDto.From(member),
+            member = ReceiptMemberDto.From(member, claimedAs.GetValueOrDefault(member.Id)),
         });
+    }
+
+    /// <summary>
+    /// Undoes a claim: the member goes back to being the placeholder they
+    /// claimed, with the same role and items. See <see cref="MemberClaims.UnlinkAsync"/>.
+    /// </summary>
+    [HttpPost("{memberId:long}/unlink")]
+    [Authorize(Policy = ReceiptPolicies.Owner)]
+    public async Task<IActionResult> Unlink(string receiptId, long memberId, CancellationToken ct)
+    {
+        var result = await _claims.UnlinkAsync(receiptId, memberId, User.GetUserId()!, ct);
+        switch (result.Outcome)
+        {
+            case UnlinkOutcome.Unlinked:
+                var member = await _db.ReceiptMembers
+                    .AsNoTracking()
+                    .Include(m => m.Contact)
+                    .ThenInclude(c => c.User)
+                    .FirstAsync(m => m.Id == memberId, ct);
+                return Ok(new
+                {
+                    message = "Member unlinked successfully",
+                    member = ReceiptMemberDto.From(member),
+                });
+            case UnlinkOutcome.NotFound:
+                return NotFound(new { error = "Member not found on this receipt" });
+            case UnlinkOutcome.NotClaimed:
+                return Conflict(new { error = "Only someone who joined through a share link can be unlinked." });
+            case UnlinkOutcome.Self:
+                return Conflict(new { error = "You can't unlink yourself." });
+            case UnlinkOutcome.PlaceholderOnReceipt:
+                return Conflict(new { error = $"{result.Name} is on this receipt again, so this member can't go back to being {result.Name}. Remove them instead." });
+            default:
+                return Conflict(new { error = "This member changed while unlinking. Try again." });
+        }
     }
 
     [HttpDelete("{memberId:long}")]

@@ -101,8 +101,13 @@ public class ContactMerger
             if (ownTransaction is not null) await ownTransaction.CommitAsync(ct);
             return new(ContactMergeOutcome.Merged, MembershipsMoved: moved);
         }
+        // CheckRead is MariaDB's snapshot isolation refusing the move because
+        // a membership changed since the transaction's first plain read,
+        // which a caller's own transaction may have made (the CLI's does).
         catch (MySqlException ex) when (ex.ErrorCode is MySqlErrorCode.DuplicateKeyEntry
-                                            or MySqlErrorCode.RowIsReferenced2)
+                                            or MySqlErrorCode.RowIsReferenced2
+                                            or MySqlErrorCode.CheckRead
+                                            or MySqlErrorCode.LockDeadlock)
         {
             return new(ContactMergeOutcome.Conflict);
         }

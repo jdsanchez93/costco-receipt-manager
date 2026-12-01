@@ -78,18 +78,26 @@ the tunnel's credentials. Docker Desktop has no real host networking, hence
 ```bash
 cd frontend-angular && npx ng test --watch=false      # vitest
 cd api/CostcoReceipts.Api && dotnet build -warnaserror
+cd api/CostcoReceipts.Api.Tests && dotnet test        # needs Docker
 cd cdk-backend && npx tsc --noEmit && npx cdk synth
 ```
 
-There is no .NET test project. The Angular suite is the only automated test
-coverage.
+`CostcoReceipts.Api.Tests` runs the API in-process (`WebApplicationFactory`)
+against a throwaway `mariadb:11.8` that Testcontainers starts and migrates, so
+the unique indexes, FKs and isolation behaviour the claim and merge rules rely
+on are the real ones. A header stands in for the JWT (`TestAuthHandler`), and
+tests seed their own users and receipts rather than cleaning up. It covers
+claiming, unlinking and contact review; most older endpoints have no API tests.
 
 ## Database and migrations
 
-Eight entities under `Data/Entities/`: `User`, `Contact`, `Receipt`,
+Nine entities under `Data/Entities/`: `User`, `Contact`, `Receipt`,
 `ReceiptMember`, `ReceiptItem`, `ReceiptItemAssignment`, `ReceiptGeometry`,
-`ReceiptShare`. `Contact` is an owner-scoped address book — see its doc comment
-for the authenticated/placeholder distinction, which is load-bearing.
+`ReceiptShare`, `ReceiptMemberClaim`. `Contact` is an owner-scoped address book
+— see its doc comment for the authenticated/placeholder distinction, which is
+load-bearing. A claim is someone taking a placeholder's spot through a share
+link (`Services/MemberClaims.cs`); its row outlives the member and placeholder
+it names, as the record of what a link was used for.
 
 **Creating a migration** is ordinary `dotnet ef migrations add`. The dialect is
 pinned to production's engine by `Database:ServerVersion` in `appsettings.json`,
@@ -113,9 +121,10 @@ run.
 Local development runs the same engine as production — `mariadb:11.8`, matching
 the Pi's 11.8.6. The series tag rather than an exact patch, so local drifts the
 way the Pi does through apt rather than pinning against it; expect local to sit
-a few patches ahead. Moving off 11.8 means updating three places together: the
-image tag, `Database:ServerVersion`, and `MARIADB_VERSION` in
-`scripts/generate-prod-migration-script.sh`.
+a few patches ahead. Moving off 11.8 means updating four places together: the
+image tag, `Database:ServerVersion`, `MARIADB_VERSION` in
+`scripts/generate-prod-migration-script.sh`, and the image in the test
+project's `ApiFactory`.
 
 ## Configuration
 
@@ -225,6 +234,14 @@ reasoning lives in the commits.
   whatever the receipt owner named their contact (`MemberNames`); a
   contact's own name only shows for a placeholder, and the self-contact
   keeps a copy only for older images.
+- **MariaDB 11.8 refuses a write to a row changed since the transaction's
+  first plain read.** `innodb_snapshot_isolation` is on by default since 11.6,
+  so under REPEATABLE READ such a write fails with error 1020 ("Record has
+  changed since last read", `MySqlErrorCode.CheckRead`) rather than waiting
+  and re-checking its `WHERE` as MySQL does. A transaction that reads, then
+  conditionally updates a row someone else may be updating, has to treat 1020
+  as losing the race: `MemberClaims` and `ContactMerger` map it to a 409. Reads
+  that don't need to be in the transaction are better done before it.
 - **`docker compose restart` does not re-read `.env`**; it takes a recreate. On
   the Pi that is `sudo costco-deploy --recreate`, since plain `compose` there
   also needs the image from `deploy.env`.

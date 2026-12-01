@@ -71,7 +71,33 @@ export interface ContactReceiptDto {
 
 /** What the contacts page asks the owner to look at, from GET /api/contacts/review. */
 export interface ContactReviewDto {
+  /** Newest first. */
+  claims: ClaimReviewDto[];
+  /** Leaves out anyone a claim is already asking about. */
   duplicates: DuplicateContactsDto[];
+}
+
+/**
+ * Someone claimed a placeholder on one of the caller's receipts, which moved
+ * only that receipt to them. Is it the same person on the placeholder's other
+ * receipts, or behind other placeholders with that name? Confirming one is a
+ * merge into `claimer`; dismissing says none of them are. Mirrors the
+ * backend ClaimReviewDto.
+ */
+export interface ClaimReviewDto {
+  /** What dismissing names. */
+  claimId: number;
+  /** The receipt they claimed it on. */
+  receiptId: string;
+  /** ISO-8601 timestamp. */
+  claimedAt: string;
+  /** The placeholder's name when it was claimed. */
+  claimedAs: string;
+  claimer: ContactDto;
+  /** The placeholder they claimed, while it's still on other receipts. */
+  placeholder: ContactDto | null;
+  /** Other placeholders with that name. None of them share a receipt with the claimer. */
+  sameName: ContactDto[];
 }
 
 /** Placeholders in the caller's book that share a name. */
@@ -102,6 +128,11 @@ export interface ReceiptMemberDto {
   addedAt: string;
   /** ISO-8601 timestamp, or null. */
   updatedAt: string | null;
+  /**
+   * They joined by claiming a placeholder through a share link: its name,
+   * for "Jane Doe · joined as John". Null otherwise, and in the receipts list.
+   */
+  claimedAs?: string | null;
 }
 
 /**
@@ -156,9 +187,6 @@ export interface ReceiptMemberMutationResponse {
  * One public share link for a receipt. Mirrors the backend ReceiptShareDto
  * (api/CostcoReceipts.Api/Models/ApiRequests.cs). `shareUrl` is built
  * server-side as `{Frontend:BaseUrl}/shared-receipt/{shareToken}`.
- *
- * `currentUses` is present for forward-compat but the backend never
- * increments it yet, so it is always 0 today.
  */
 export interface ReceiptShareDto {
   id: number;
@@ -171,7 +199,8 @@ export interface ReceiptShareDto {
   /** ISO-8601 timestamp. */
   expiresAt: string;
   isActive: boolean;
-  currentUses: number;
+  /** People who joined the receipt through this link and are still on it as themselves. */
+  claimCount: number;
 }
 
 /**
@@ -251,6 +280,8 @@ export interface GetDownloadUrlResponse {
 export interface SharedMemberDto {
   id: number;
   displayName: string;
+  /** There's an account behind this spot, so it can't be claimed. */
+  hasJoined: boolean;
 }
 
 /**
@@ -263,6 +294,11 @@ export interface SharedReceiptResponse {
   receiptId: string;
   items: ReceiptItemDto[];
   members: SharedMemberDto[];
+  /**
+   * The uploader's spot: whoever claims a spot is introduced to them. Null
+   * if they've left the receipt.
+   */
+  ownerMemberId: number | null;
   geometry: GeometryDto;
   shareInfo: {
     /** ISO-8601 timestamp. */
@@ -279,6 +315,11 @@ export interface SharedReceiptResponse {
  */
 export interface SharedReceiptMemberResponse {
   kind: 'member';
+  receiptId: string;
+}
+
+/** From POST /api/receipts/shared/{shareToken}/claim: the receipt the caller just joined. */
+export interface ClaimMemberResponse {
   receiptId: string;
 }
 

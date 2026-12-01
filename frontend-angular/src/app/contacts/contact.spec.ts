@@ -54,7 +54,7 @@ describe('Contact', () => {
     params = new BehaviorSubject(convertToParamMap({ contactId: '2' }));
     api = {
       getContact: vi.fn().mockReturnValue(opts.detail ?? of(detail(contact(2, 'John')))),
-      getReview: vi.fn().mockReturnValue(of({ duplicates: [] })),
+      getReview: vi.fn().mockReturnValue(of({ claims: [], duplicates: [] })),
       deleteContact: vi.fn().mockReturnValue(of(void 0)),
     };
     dialogSpy = { open: vi.fn().mockReturnValue({ afterClosed: () => of(opts.closedWith) }) };

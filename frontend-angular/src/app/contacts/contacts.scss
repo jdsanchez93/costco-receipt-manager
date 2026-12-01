@@ -65,6 +65,77 @@
   }
 }
 
+// A claim's card: who joined, then each person they might also be.
+.claim {
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0 1rem 0.25rem;
+    --contact-avatar-size: 40px;
+
+    .dup__title {
+      margin: 0;
+    }
+  }
+
+  &__who {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__when {
+    font: var(--mat-sys-body-small);
+    color: var(--mat-sys-on-surface-variant);
+
+    a {
+      color: inherit;
+    }
+  }
+
+  &__people {
+    list-style: none;
+    margin: 0.5rem 0 0;
+    padding: 0;
+  }
+}
+
+// No avatars here: they'd all be the same initial, and on a phone the room
+// is better spent on the second line, which is what tells them apart.
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  &__name {
+    font: var(--mat-sys-body-large);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // Wraps rather than truncating: it's the part that matters.
+  &__meta {
+    font: var(--mat-sys-body-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  button {
+    flex-shrink: 0;
+  }
+}
+
 // ---- Everyone ----
 
 .search {

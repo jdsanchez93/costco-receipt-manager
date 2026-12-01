@@ -73,6 +73,23 @@ describe('ReceiptsApi', () => {
     req.flush(null);
   });
 
+  it('unlinkMember POSTs to the member unlink endpoint', () => {
+    api.unlinkMember('abc123', 7).subscribe();
+
+    const req = httpMock.expectOne('/api/receipts/receipt/abc123/members/7/unlink');
+    expect(req.request.method).toBe('POST');
+    req.flush({ message: 'ok', member: {} });
+  });
+
+  it('claimSharedMember POSTs { memberId } to the link, encoding the token', () => {
+    api.claimSharedMember('tok/en', 7).subscribe();
+
+    const req = httpMock.expectOne('/api/receipts/shared/tok%2Fen/claim');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ memberId: 7 });
+    req.flush({ receiptId: 'abc' });
+  });
+
   it('updateItemAssignment PUTs the member id array to the assignment endpoint', () => {
     api.updateItemAssignment('abc123', 42, [1, 2, 3]).subscribe();
 

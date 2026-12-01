@@ -51,6 +51,21 @@ describe('ReceiptItems', () => {
     fixture.detectChanges();
   }
 
+  it("marks the items of the member it's told to highlight", () => {
+    setup({
+      items: [enriched(1, [1], ['Alice']), enriched(2, [2], ['Bob']), enriched(3, [1, 2], ['Alice', 'Bob'])],
+      members: [member(1, 'Alice'), member(2, 'Bob')],
+      highlightMemberId: 1,
+    });
+    const items = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.item'));
+    expect(items.map(i => i.classList.contains('item--mine'))).toEqual([true, false, true]);
+  });
+
+  it('marks nothing without a highlight', () => {
+    setup({ items: [enriched(1, [1], ['Alice'])], members: [member(1, 'Alice')] });
+    expect((fixture.nativeElement as HTMLElement).querySelector('.item--mine')).toBeNull();
+  });
+
   it('read-only mode: no checkbox, no chip-remove buttons, no add menu', () => {
     setup({
       items: [enriched(1, [1], ['Alice'])],
