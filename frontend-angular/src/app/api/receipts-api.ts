@@ -5,6 +5,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   AddReceiptMemberRequest,
+  ClaimMemberResponse,
   CreateShareResponse,
   GeometryDto,
   GetDownloadUrlResponse,
@@ -120,6 +121,21 @@ export class ReceiptsApi {
   }
 
   /**
+   * Undo a claim: the member goes back to being the placeholder they claimed
+   * through a share link, with the same role and items. Requires
+   * ReceiptOwner. Backend: POST
+   * /api/receipts/receipt/{receiptId}/members/{memberId}/unlink. Returns a
+   * { message, member } envelope; 409 { error } for a member who didn't
+   * join by claiming, or for the caller themselves.
+   */
+  unlinkMember(receiptId: string, memberId: number): Observable<ReceiptMemberMutationResponse> {
+    return this.http.post<ReceiptMemberMutationResponse>(
+      `${this.base}/receipts/receipt/${encodeURIComponent(receiptId)}/members/${memberId}/unlink`,
+      {},
+    );
+  }
+
+  /**
    * Replace the set of members assigned to a single receipt item.
    * Backend: PUT /api/receipts/receipt/{receiptId}/items/{itemId}/assignment
    * with body { assignedMemberIds: number[] }. Requires the caller to hold
@@ -205,6 +221,22 @@ export class ReceiptsApi {
     return this.http.get<SharedReceiptLookup>(
       `${this.base}/receipts/shared/${encodeURIComponent(shareToken)}`,
       preview ? { params: { preview: true } } : {},
+    );
+  }
+
+  /**
+   * "That's me": take a placeholder's spot on the receipt behind a share
+   * link. Needs a signed-in caller — app.config.ts gives it its own entry so
+   * the interceptor never sends it anonymously. Backend:
+   * POST /api/receipts/shared/{shareToken}/claim with body { memberId }.
+   * 404 { error } for a dead link or a member not on its receipt; 409
+   * { error } when the caller is on the receipt already or someone else
+   * has the spot.
+   */
+  claimSharedMember(shareToken: string, memberId: number): Observable<ClaimMemberResponse> {
+    return this.http.post<ClaimMemberResponse>(
+      `${this.base}/receipts/shared/${encodeURIComponent(shareToken)}/claim`,
+      { memberId },
     );
   }
 

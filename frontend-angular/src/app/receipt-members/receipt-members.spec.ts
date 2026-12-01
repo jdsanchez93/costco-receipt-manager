@@ -42,6 +42,7 @@ describe('ReceiptMembers', () => {
     addReceiptMember: ReturnType<typeof vi.fn>;
     updateMemberRole: ReturnType<typeof vi.fn>;
     removeReceiptMember: ReturnType<typeof vi.fn>;
+    unlinkMember: ReturnType<typeof vi.fn>;
   };
   let contactsSpy: { getContacts: ReturnType<typeof vi.fn> };
   let snackSpy: { open: ReturnType<typeof vi.fn> };
@@ -57,6 +58,7 @@ describe('ReceiptMembers', () => {
     addReceiptMember?: (request: unknown) => Observable<unknown>;
     updateMemberRole?: () => Observable<unknown>;
     removeReceiptMember?: () => Observable<unknown>;
+    unlinkMember?: () => Observable<unknown>;
   } = {}): void {
     apiSpy = {
       addReceiptMember: vi.fn().mockImplementation(
@@ -68,6 +70,9 @@ describe('ReceiptMembers', () => {
       ),
       removeReceiptMember: vi.fn().mockImplementation(
         () => (opts.removeReceiptMember ?? (() => of(void 0)))(),
+      ),
+      unlinkMember: vi.fn().mockImplementation(
+        () => (opts.unlinkMember ?? (() => of({ message: 'ok', member: member(2, 'John') })))(),
       ),
     };
     contactsSpy = { getContacts: vi.fn().mockReturnValue(opts.contacts ?? of([])) };
@@ -279,6 +284,44 @@ describe('ReceiptMembers', () => {
         'Dismiss',
         expect.anything(),
       );
+    });
+  });
+
+  describe('a member who joined through a share link', () => {
+    const jane = member(2, 'Jane Doe', { userId: 'auth0|jane', claimedAs: 'John' });
+
+    it('reads "Joined as" the spot they claimed', () => {
+      setup({ members: [member(1, 'Alice', { userId: 'auth0|1' }), jane], canManage: false });
+      const text = (fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
+      expect(text).toContain('Joined as John');
+      expect(fixture.nativeElement.querySelector('.member__unlink')).toBeNull();
+    });
+
+    it('can be unlinked by someone who manages members, after confirming', () => {
+      setup({ members: [member(1, 'Alice'), jane] });
+      (fixture.nativeElement.querySelector('.member__unlink') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain("Unlink Jane Doe? They'll go back to being John");
+
+      component.confirmUnlink(jane);
+
+      expect(apiSpy.unlinkMember).toHaveBeenCalledWith('abc', 2);
+      expect(emitted.at(-1)!.map(m => m.displayName)).toEqual(['Alice', 'John']);
+      expect(component.pendingUnlinkId()).toBeNull();
+      expect(snackSpy.open).toHaveBeenCalledWith('Unlinked Jane Doe. John is back.', 'Dismiss', expect.anything());
+    });
+
+    it('stays as it was when the unlink is refused', () => {
+      setup({
+        members: [jane],
+        unlinkMember: () => throwError(() => ({ error: { error: "You can't unlink yourself." } })),
+      });
+      component.pendingUnlinkId.set(2);
+      component.confirmUnlink(jane);
+
+      expect(emitted).toHaveLength(0);
+      expect(component.pendingUnlinkId()).toBeNull();
+      expect(snackSpy.open).toHaveBeenCalledWith("You can't unlink yourself.", 'Dismiss', expect.anything());
     });
   });
 });

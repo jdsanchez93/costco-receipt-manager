@@ -35,6 +35,7 @@ describe('ShellComponent', () => {
     closedWith?: MeDto;
     /** How many duplicate groups the contacts review has. */
     duplicates?: number;
+    claims?: number;
   } = {}): Promise<void> {
     const getMe = opts.getMe ?? of(me(false));
     authSpy = { logout: vi.fn(), user$: of({ name: 'Ana Silva', email: 'ana@example.com' }) };
@@ -62,6 +63,7 @@ describe('ShellComponent', () => {
           useValue: {
             getReview: () =>
               of({
+                claims: Array.from({ length: opts.claims ?? 0 }, (_, i) => ({ claimId: i })),
                 duplicates: Array.from({ length: opts.duplicates ?? 0 }, () => ({
                   displayName: 'John',
                   contacts: [],
@@ -123,6 +125,12 @@ describe('ShellComponent', () => {
     await setup({ duplicates: 2 });
     const count = fixture.nativeElement.querySelector('.nav-count') as HTMLElement | null;
     expect(count?.textContent?.trim()).toBe('2');
+  });
+
+  it('counts claims to review in the badge too', async () => {
+    await setup({ duplicates: 1, claims: 2 });
+    const count = fixture.nativeElement.querySelector('.nav-count') as HTMLElement | null;
+    expect(count?.textContent?.trim()).toBe('3');
   });
 
   it('shows no badge when nothing needs review', async () => {

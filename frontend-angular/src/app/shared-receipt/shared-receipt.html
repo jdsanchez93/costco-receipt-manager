@@ -2,7 +2,7 @@
   <header class="shared__bar">
     <span class="shared__brand">Costco Receipt Manager</span>
     <span class="shared__note">
-      {{ preview ? 'Preview · what anyone with the link sees' : 'Shared receipt · read-only' }}
+      {{ preview ? 'Preview · what anyone with the link sees' : 'Shared receipt' }}
     </span>
   </header>
 
@@ -21,12 +21,74 @@
     }
 
     @case ('ok') {
+      @let mine = me();
       <section class="page">
         @if (preview) {
           <a mat-button class="preview-back" [routerLink]="['/app/receipts', s.data.receiptId]">
             <mat-icon>arrow_back</mat-icon>
             Back to receipt
           </a>
+        }
+
+        <!-- First, ahead of the stats: on a phone, what a visitor came for is
+             their own share, and the stats would fill the first screen. -->
+        @if (claimable().length > 0) {
+          <section class="whoami" aria-labelledby="whoami-title">
+            @if (mine) {
+              <div class="whoami__head">
+                <div class="whoami__you">
+                  <h2 id="whoami-title">You're {{ mine.member.displayName }}</h2>
+                  <p class="whoami__share">
+                    {{ mine.totals.itemCount }} {{ mine.totals.itemCount === 1 ? 'item' : 'items' }}
+                    · your share
+                    <strong>{{ mine.totals.total | currency }}</strong>
+                  </p>
+                </div>
+                <button mat-button (click)="pick(null)" [disabled]="busy()">Not you?</button>
+              </div>
+
+              @if (!preview) {
+                <div class="whoami__save">
+                  <p class="whoami__lead">Save this to your receipts</p>
+                  <p class="whoami__body">
+                    Keep it with your own receipts, and help split it{{ ownerName() ? ' with ' + ownerName() : '' }}.
+                  </p>
+                  @if (signedIn()) {
+                    <button mat-flat-button (click)="confirmClaim(mine.member)" [disabled]="busy()">
+                      Save to my receipts
+                    </button>
+                  } @else if (signedIn() === false) {
+                    <div class="whoami__actions">
+                      <button mat-flat-button (click)="signUp()">Create an account</button>
+                      <button mat-button (click)="signIn()">I have an account</button>
+                    </div>
+                  }
+                </div>
+              }
+            } @else {
+              <h2 id="whoami-title">Which one are you?</h2>
+              <ul class="whoami__list">
+                @for (c of claimable(); track c.member.id) {
+                  <li>
+                    <button type="button" class="whoami__option" (click)="pick(c.member.id)">
+                      <span class="whoami__name">{{ c.member.displayName }}</span>
+                      <span class="whoami__meta">
+                        @if (c.totals.itemCount === 0) {
+                          No items yet
+                        } @else {
+                          {{ c.totals.itemCount }} {{ c.totals.itemCount === 1 ? 'item' : 'items' }}
+                          · {{ c.totals.total | currency }}
+                        }
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+              <p class="whoami__hint">
+                Don't see your name? Ask {{ ownerName() ?? 'whoever shared this' }} to add you.
+              </p>
+            }
+          </section>
         }
 
         <app-receipt-stats
@@ -40,12 +102,16 @@
           <app-member-totals
             class="section"
             [items]="s.data.items"
-            [members]="s.data.members" />
+            [members]="s.data.members"
+            [highlightMemberId]="mine?.member?.id ?? null" />
         }
 
         <section class="section">
           <h2>Items ({{ s.data.items.length }})</h2>
-          <app-receipt-items [items]="s.data.items" [members]="s.data.members" />
+          <app-receipt-items
+            [items]="s.data.items"
+            [members]="s.data.members"
+            [highlightMemberId]="mine?.member?.id ?? null" />
         </section>
 
         <footer class="total">
@@ -53,14 +119,16 @@
           <span class="total__value">{{ total() | currency }}</span>
         </footer>
 
-        <aside class="cta">
-          <p class="cta__lead">Want to manage your own receipts?</p>
-          <p class="cta__body">
-            Create an account to upload receipts, split items, and share the
-            breakdown with anyone.
-          </p>
-          <a mat-flat-button routerLink="/">Get started</a>
-        </aside>
+        @if (claimable().length === 0 && signedIn() === false) {
+          <aside class="cta">
+            <p class="cta__lead">Want to manage your own receipts?</p>
+            <p class="cta__body">
+              Create an account to upload receipts, split items, and share the
+              breakdown with anyone.
+            </p>
+            <a mat-flat-button routerLink="/">Get started</a>
+          </aside>
+        }
       </section>
     }
   }

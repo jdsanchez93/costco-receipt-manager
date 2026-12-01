@@ -22,7 +22,7 @@
   } @else {
     <ul class="members__list">
       @for (m of members(); track m.id) {
-        <li class="member" [class.member--pending]="pendingRemovalId() === m.id">
+        <li class="member" [class.member--pending]="pendingRemovalId() === m.id || pendingUnlinkId() === m.id">
           @if (pendingRemovalId() === m.id) {
             <p class="member__confirm">Remove {{ m.displayName }}?</p>
             <div class="member__confirm-actions">
@@ -33,13 +33,37 @@
                 Remove
               </button>
             </div>
+          } @else if (pendingUnlinkId() === m.id) {
+            <p class="member__confirm">
+              Unlink {{ m.displayName }}? They'll go back to being {{ m.claimedAs }}, with the same items.
+            </p>
+            <div class="member__confirm-actions">
+              <button mat-button (click)="pendingUnlinkId.set(null)" [disabled]="busy()">
+                Cancel
+              </button>
+              <button mat-flat-button (click)="confirmUnlink(m)" [disabled]="busy()">
+                Unlink
+              </button>
+            </div>
           } @else {
             <div class="member__identity">
               <span class="member__name">{{ m.displayName }}</span>
-              @if (!m.userId || m.email) {
+              @if (!m.userId || m.email || m.claimedAs) {
                 <span class="member__detail">
                   @if (!m.userId) {
                     <app-status-badge tone="neutral">Hasn't joined</app-status-badge>
+                  }
+                  @if (m.claimedAs) {
+                    <span class="member__claimed">Joined as {{ m.claimedAs }}</span>
+                    @if (canManage()) {
+                      <button
+                        type="button"
+                        class="member__unlink"
+                        (click)="pendingUnlinkId.set(m.id)"
+                        [disabled]="busy()">
+                        Unlink
+                      </button>
+                    }
                   }
                   @if (m.email) {
                     <span class="member__email">{{ m.email }}</span>

@@ -75,6 +75,20 @@ describe('MemberTotals', () => {
     expect(fixture.nativeElement.textContent).toContain('Off by');
   });
 
+  it("marks the row of the member it's told to highlight", () => {
+    TestBed.configureTestingModule({ imports: [MemberTotals] }).compileComponents();
+    fixture = TestBed.createComponent(MemberTotals);
+    fixture.componentRef.setInput('items', [enriched(1, 10, [1]), enriched(2, 4, [2])]);
+    fixture.componentRef.setInput('members', [member(1, 'Alice'), member(2, 'Bob')]);
+    fixture.componentRef.setInput('highlightMemberId', 2);
+    fixture.detectChanges();
+
+    const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.party'));
+    expect(rows.filter(r => r.classList.contains('party--mine')).map(r => r.textContent)).toEqual([
+      expect.stringContaining('Bob'),
+    ]);
+  });
+
   it('handles an empty roster', () => {
     setup([], []);
     expect(fixture.nativeElement.textContent).toContain('nothing to split');

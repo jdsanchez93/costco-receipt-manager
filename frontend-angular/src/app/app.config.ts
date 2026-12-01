@@ -34,8 +34,12 @@ export const appConfig: ApplicationConfig = {
         // visitor instead of erroring, so it needs its own `allowAnonymous`
         // entry ahead of the catch-all. That still attaches a token when
         // there is one, which is how the backend recognizes a member and
-        // sends them on to the receipt.
+        // sends them on to the receipt. Claiming a spot (the only POST
+        // there) needs an account, so it comes first, without
+        // allowAnonymous: signed out, it errors here rather than going out
+        // bare.
         allowedList: [
+          { uri: `${environment.apiUrl}/receipts/shared/*`, httpMethod: 'POST' },
           { uri: `${environment.apiUrl}/receipts/shared/*`, allowAnonymous: true },
           `${environment.apiUrl}/*`,
         ],

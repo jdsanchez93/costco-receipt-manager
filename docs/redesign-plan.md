@@ -85,7 +85,7 @@ Decided approach when this gets picked up:
 
 ---
 
-## Contacts and claiming — decided 2026-11-12, picker and contacts page shipped
+## Contacts and claiming — decided 2026-11-12, shipped 2026-11
 
 The goal: adding members to a receipt starts from the owner's contacts,
 with "new person" as the fallback, and a share link is how someone becomes
@@ -98,9 +98,10 @@ Already true:
   different contact keeps its items.
 - An account has one name, on its `users` row, shown everywhere
   (`MemberNames`). A contact's own name shows only for a placeholder.
-- The share view sends only each member's id and name. A signed-in member
-  who opens a share link is sent to the receipt, even from an expired or
-  deactivated link, and `?preview` shows them the public view instead.
+- The share view sends each member's id, name and whether they've joined,
+  and which spot is the uploader's. A signed-in member who opens a share
+  link is sent to the receipt, even from an expired or deactivated link,
+  and `?preview` shows them the public view instead.
 - The uploader adds people through one field that searches their contacts
   (`GET /api/contacts`, `POST /members { contactId }`), with "add as a new
   person" always last, recent people and "Same people as last receipt" one
@@ -111,11 +112,12 @@ Already true:
   their contact in the book — both are the contacts page's to tidy.
 - `/app/contacts` lists the book by recent use, searchable, with
   "Needs review" on top and its count badged in the side nav. Review holds
-  likely duplicates only for now: placeholders with the same name
-  (`ContactMerger.NameKey`), offered as one "merge into one" when no two of
-  them share a receipt. There is no "not the same person" dismissal —
-  renaming one is how the owner says so, and they need different names to
-  pick the right one anyway.
+  claims first (below), then likely duplicates: placeholders with the same
+  name (`ContactMerger.NameKey`), offered as one "merge into one" when no
+  two of them share a receipt, and leaving out any placeholder a claim is
+  already asking about. A duplicate has no "not the same person" dismissal
+  — renaming one is how the owner says so, and they need different names
+  to pick the right one anyway.
 - A contact's page lists the receipts in your book they're on, and for a
   placeholder offers rename, merge into…, and delete once it's on no
   receipts (`PATCH`, `POST …/merge`, `DELETE /api/contacts/{id}`). An
@@ -130,6 +132,32 @@ Already true:
   409, as is one racing a delete.
 - Receipt counts are per book: an account contact's count is the receipts
   *you* uploaded that they're on, not every receipt you share.
+- The shared page asks "Which one are you?" of everyone, signed out
+  included: the spots nobody has joined, with item counts and totals. A
+  pick highlights its items and share, is remembered per link in local
+  storage, and offers "Save this to your receipts" — Auth0 sign-up first
+  (sign-in a click away), back with `?claim=<memberId>`, one confirmation,
+  then `POST /api/receipts/shared/{token}/claim` and the receipt itself.
+  Losing the spot to someone else is a 409 that reloads the list.
+- `MemberClaims` (API `Services/`) does the claim and its undo. A claim
+  repoints the one membership with `WHERE ContactId = @placeholder`, caps
+  the role at editor, introduces claimer and uploader both ways (upserts
+  on the unique index), deletes the placeholder if that left it on no
+  receipts, and records a `receipt_member_claims` row. The row outlives the
+  member, placeholder and link it names (SET NULL); only deleting the
+  receipt removes it. Each link shows how many joined through it.
+- The roster reads "Jane Doe · Joined as John", and an owner can unlink:
+  back onto the placeholder, or a new one with its name if it's gone, with
+  the same role and items. If nothing has come of the introduction — both
+  contacts on no receipts — it's undone too, both ways or not at all.
+- A claim's review prompt asks the uploader whether the claimer is also
+  the placeholder on its other receipts, and any other placeholder with
+  its name that doesn't share a receipt with them. Each "same person" is a
+  `ContactMerger` merge into the claimer; "none of them" sets
+  `DismissedAt` on that claimer's claims of the name. Claims of one name by
+  one person show as one prompt.
+- `CostcoReceipts.Api.Tests` covers all of this against a real MariaDB
+  11.8 (see `CLAUDE.md`), including both claim races.
 
 ### Decisions
 
@@ -179,53 +207,6 @@ Already true:
   in another, and copying a real user across would link two people who
   never agreed to it. Co-owners keep adding by name.
 
-### Phases, one PR each
-
-1. **Claiming.**
-   - `receipt_member_claims`, additive.
-   - `POST /api/receipts/shared/{token}/claim { memberId }`, authenticated,
-     with its own entry ahead of the anonymous wildcard in `app.config.ts`.
-     It checks the link is active, the caller isn't already a member and
-     the member is still a placeholder; caps the role at editor; finds or
-     creates the contacts both ways, race-safe on the unique index as
-     `UserProvisioningMiddleware` is; repoints with `WHERE Id = @member AND
-     ContactId = @placeholder` so two concurrent claims can't both win; and
-     records the claim.
-   - `POST /members/{id}/unlink` (owner), and the review prompt. It joins
-     the duplicates in "Needs review" on the contacts page (and so the nav
-     badge), and each confirmation is a `ContactMerger` merge of the
-     placeholder into the claimer's contact. Unlike a duplicate, a claim
-     prompt needs a way to say "not them" that renaming can't give, so it
-     needs a dismissed state — on the claim row is the obvious place.
-   - The shared response gains whether each member has joined, and which
-     member is the owner, for the copy below.
-   - Shared page:
-     - "Which one are you?" for everyone, signed out included. It lists
-       the members who haven't joined, each with their item count and
-       total so people recognize themselves. Picking one highlights their
-       items and share, remembered per link in local storage. This part
-       doesn't need the claim endpoint and can ship ahead of it.
-     - "Save this to your receipts" replaces the "Get started" card. It
-       signs in, or opens sign-up (`screen_hint: 'signup'`) for a new
-       visitor, and comes back with `?claim=<memberId>`.
-     - One confirmation — "Join as John? You'll be able to edit this
-       receipt, and you and Jordan will be added to each other's
-       contacts." — then the claim, then `/app/receipts/{id}`, replacing
-       the history entry.
-     - A 409 because someone else just claimed refreshes the list and says
-       so.
-   - The share-links panel's hint says what a link now does: anyone can
-     view without signing in, and people on the receipt can sign in to
-     claim their spot.
-   - `receipt_shares.CurrentUses` has never been incremented. With claims
-     recorded per link it's redundant: show each link's claim count from
-     the claims table, or stop sending it.
-   - A .NET test project lands with this phase — WebApplicationFactory and
-     Testcontainers on MariaDB 11.8 — covering concurrent claims, an
-     existing member, an expired link, an owner-role placeholder claimed
-     as an editor, unlink keeping assignments, a contact id from another
-     owner's book, and merging two contacts on one receipt.
-
 ### Later
 
 - Who uploaded each receipt, in the list. `Receipt {guid}` (above) gets
@@ -234,6 +215,8 @@ Already true:
 - Removing or blocking a real-user contact.
 - Per-person totals across receipts. Needs a "settled" state first, or the
   number only grows.
+- Dropping `receipt_shares.CurrentUses`, which nothing reads now that a
+  link's use is its claims. Not additive, so it needs a plan of its own.
 
 ---
 

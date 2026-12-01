@@ -48,7 +48,15 @@ describe('ContactsApi', () => {
 
     const req = httpMock.expectOne('/api/contacts/review');
     expect(req.request.method).toBe('GET');
-    req.flush({ duplicates: [] });
+    req.flush({ claims: [], duplicates: [] });
+  });
+
+  it('dismissClaim POSTs to the claim', () => {
+    api.dismissClaim(12).subscribe();
+
+    const req = httpMock.expectOne('/api/contacts/claims/12/dismiss');
+    expect(req.request.method).toBe('POST');
+    req.flush(null);
   });
 
   it('renameContact PATCHes { displayName }', () => {

@@ -72,6 +72,129 @@
   margin: 0 0 0.75rem;
 }
 
+// ---- Which one are you? ----
+
+.whoami {
+  padding: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  h2 {
+    font: var(--mat-sys-title-medium);
+    margin: 0;
+  }
+
+  &__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  // A whole row is the tap target: a name to recognize, and what it comes to.
+  &__option {
+    width: 100%;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    flex-wrap: wrap;
+    min-height: 48px;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: 8px;
+    background: var(--mat-sys-surface-container-low);
+    color: var(--mat-sys-on-surface);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--mat-sys-surface-container);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  &__name {
+    font: var(--mat-sys-body-large);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  &__meta {
+    font: var(--mat-sys-body-medium);
+    color: var(--mat-sys-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__hint {
+    margin: 0;
+    font: var(--mat-sys-body-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__you {
+    min-width: 0;
+
+    h2 {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__share {
+    margin: 0.25rem 0 0;
+    font: var(--mat-sys-body-medium);
+    color: var(--mat-sys-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      color: var(--mat-sys-on-surface);
+    }
+  }
+
+  &__save {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  &__lead {
+    margin: 0;
+    font: var(--mat-sys-title-small);
+  }
+
+  &__body {
+    margin: 0 0 0.5rem;
+    font: var(--mat-sys-body-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}
+
 // ---- Total ----
 
 .total {

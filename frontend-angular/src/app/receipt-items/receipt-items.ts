@@ -36,6 +36,8 @@ export class ReceiptItems {
   readonly editable = input<boolean>(false);
   readonly selectable = input<boolean>(false);
   readonly selectedIds = input<ReadonlySet<number>>(new Set<number>());
+  /** Marks the items this member is on — the shared view's "Which one are you?". */
+  readonly highlightMemberId = input<number | null>(null);
 
   readonly assignmentAdd = output<{ item: EnrichedItem; memberId: number }>();
   readonly assignmentRemove = output<{ item: EnrichedItem; memberId: number }>();

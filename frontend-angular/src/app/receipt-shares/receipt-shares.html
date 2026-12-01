@@ -55,7 +55,8 @@
 
           <p class="share-form__hint">
             Link expires {{ resolvedExpiryDate() }}. Anyone with the link can
-            view this receipt read-only — no sign-in required.
+            view this receipt without signing in, and people on it can sign
+            in to claim their spot.
           </p>
 
           <div class="share-form__actions">
@@ -72,7 +73,8 @@
       @if (s.data.length === 0) {
         <p class="shares__empty">
           No share links yet. Create one to let people view this receipt
-          without signing in.
+          without signing in. People on it can also sign in through the link
+          to claim their spot and save it to their receipts.
         </p>
       } @else {
         <ul class="shares__list">
@@ -101,6 +103,9 @@
                     <app-status-badge [tone]="expiryTone(share.expiresAt)">
                       {{ expiryLabel(share.expiresAt) }}
                     </app-status-badge>
+                    @if (share.claimCount > 0) {
+                      <app-status-badge tone="success">{{ share.claimCount }} joined</app-status-badge>
+                    }
                   </div>
                   <span class="share__url">{{ share.shareUrl }}</span>
                 </div>

@@ -23,7 +23,7 @@ const share = (
   createdAt: '2026-01-01T00:00:00Z',
   expiresAt: new Date(Date.now() + 30 * DAY_MS).toISOString(),
   isActive: true,
-  currentUses: 0,
+  claimCount: 0,
   ...extra,
 });
 
@@ -83,6 +83,20 @@ describe('ReceiptShares', () => {
     const text = (fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
     expect(text).toContain('Share links (1)');
     expect(text).toContain('http://localhost:4200/shared-receipt/tok-a');
+  });
+
+  it('says how many people joined through a link, once anyone has', () => {
+    setup({ getShares: () => of([share('tok-a'), share('tok-b', { claimCount: 2 })]) });
+    const badges = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('app-status-badge'))
+      .map(b => b.textContent?.trim());
+    expect(badges).toContain('2 joined');
+    expect(badges.filter(b => b?.endsWith('joined'))).toHaveLength(1);
+  });
+
+  it('says a link lets people on the receipt claim their spot', () => {
+    setup({ getShares: () => of([]) });
+    const text = (fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
+    expect(text).toContain('claim their spot');
   });
 
   it('links each share to a preview of the public view', () => {
