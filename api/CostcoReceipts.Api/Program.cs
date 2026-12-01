@@ -54,6 +54,7 @@ if (args.Contains("--migrate"))
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 builder.Services.AddScoped<ContactMerger>();
+builder.Services.AddScoped<MemberClaims>();
 
 // AWS credentials: an explicit named profile for local dev (AWS:Profile),
 // otherwise the SDK's default credential provider chain (env vars, etc. —
@@ -129,3 +130,6 @@ app.MapControllers();
 app.MapHealthChecks("/healthz").RequireHost("127.0.0.1", "localhost");
 
 app.Run();
+
+// For WebApplicationFactory<Program> in CostcoReceipts.Api.Tests.
+public partial class Program;

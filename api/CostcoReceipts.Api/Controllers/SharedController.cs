@@ -1,6 +1,8 @@
 using CostcoReceipts.Api.Authorization;
 using CostcoReceipts.Api.Data;
 using CostcoReceipts.Api.Models;
+using CostcoReceipts.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,18 +12,21 @@ namespace CostcoReceipts.Api.Controllers;
 /// Public read-only access to a receipt via a share token. No authentication
 /// required, but a signed-in caller is recognized: the SPA sends its token
 /// here when it has one, and JWT bearer is the default scheme, so
-/// <c>User</c> is populated without an [Authorize] to demand it.
+/// <c>User</c> is populated without an [Authorize] to demand it. Claiming a
+/// spot through the link does need an account.
 /// </summary>
 [ApiController]
 [Route("api/receipts")]
 public class SharedController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly MemberClaims _claims;
     private readonly ILogger<SharedController> _logger;
 
-    public SharedController(AppDbContext db, ILogger<SharedController> logger)
+    public SharedController(AppDbContext db, MemberClaims claims, ILogger<SharedController> logger)
     {
         _db = db;
+        _claims = claims;
         _logger = logger;
     }
 
@@ -91,8 +96,11 @@ public class SharedController : ControllerBase
             .ThenInclude(c => c.User)
             .Where(m => m.ReceiptId == receiptId)
             .OrderBy(m => m.AddedAt)
-            .Select(m => SharedMemberDto.From(m))
             .ToListAsync(ct);
+        var uploaderId = await _db.Receipts
+            .Where(r => r.ReceiptId == receiptId)
+            .Select(r => r.OwnerUserId)
+            .FirstAsync(ct);
 
         var geometryRows = await _db.ReceiptGeometries
             .AsNoTracking()
@@ -103,7 +111,8 @@ public class SharedController : ControllerBase
         {
             ReceiptId = receiptId,
             Items = items,
-            Members = members,
+            Members = members.Select(SharedMemberDto.From).ToList(),
+            OwnerMemberId = members.FirstOrDefault(m => m.Contact.UserId == uploaderId)?.Id,
             Geometry = GeometryDto.From(geometryRows, ReceiptCalculations.Sum(items)),
             ShareInfo = new ShareInfoDto
             {
@@ -111,5 +120,41 @@ public class SharedController : ControllerBase
                 ExpiresAt = share.ExpiresAt,
             },
         });
+    }
+
+    /// <summary>
+    /// "That's me": takes a placeholder's spot on the link's receipt, as an
+    /// editor at most, and introduces the caller and the uploader to each
+    /// other's contacts. Only this receipt moves; the uploader is asked
+    /// about the placeholder's others. See <see cref="MemberClaims"/>.
+    /// </summary>
+    [HttpPost("shared/{shareToken}/claim")]
+    [Authorize]
+    public async Task<IActionResult> Claim(
+        string shareToken,
+        [FromBody] ClaimMemberRequest request,
+        CancellationToken ct)
+    {
+        var userId = User.GetUserId()!;
+        var result = await _claims.ClaimAsync(shareToken, request.MemberId, userId, ct);
+
+        switch (result.Outcome)
+        {
+            case ClaimOutcome.Claimed:
+                _logger.LogInformation(
+                    "User {UserId} claimed member {MemberId} on receipt {ReceiptId}",
+                    userId, request.MemberId, result.ReceiptId);
+                return Ok(new ClaimMemberResponse { ReceiptId = result.ReceiptId });
+            case ClaimOutcome.LinkNotFound:
+                return NotFound(new { error = "Invalid or expired share link" });
+            case ClaimOutcome.MemberNotFound:
+                return NotFound(new { error = "That person isn't on this receipt." });
+            case ClaimOutcome.AlreadyMember:
+                return Conflict(new { error = "You're already on this receipt." });
+            case ClaimOutcome.AlreadyJoined:
+                return Conflict(new { error = "Someone has already joined as that person." });
+            default:
+                return Conflict(new { error = $"Someone else just joined as {result.Name}." });
+        }
     }
 }

@@ -3,9 +3,10 @@
 # MariaDB rather than MySQL, and the 11.8 series rather than an exact patch, to
 # match the Pi: it runs 11.8.6-MariaDB from Debian and picks up patches through
 # apt, so tracking the series here drifts the same way rather than pinning
-# against it. If the Pi ever moves off 11.8, three places need updating
-# together — this tag, Database:ServerVersion in appsettings.json, and
-# MARIADB_VERSION in scripts/generate-prod-migration-script.sh.
+# against it. If the Pi ever moves off 11.8, four places need updating
+# together — this tag, Database:ServerVersion in appsettings.json,
+# MARIADB_VERSION in scripts/generate-prod-migration-script.sh, and the image
+# in CostcoReceipts.Api.Tests/ApiFactory.cs.
 #
 # Bound to loopback only. Credentials are dev-only and intentionally committed.
 services:

@@ -17,7 +17,7 @@ namespace CostcoReceipts.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.0")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
@@ -264,6 +264,62 @@ namespace CostcoReceipts.Api.Migrations
                     b.ToTable("receipt_members", (string)null);
                 });
 
+            modelBuilder.Entity("CostcoReceipts.Api.Data.Entities.ReceiptMemberClaim", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("ClaimedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ClaimedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<DateTime?>("DismissedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long?>("PlaceholderContactId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PlaceholderName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)");
+
+                    b.Property<string>("ReceiptId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<long?>("ReceiptMemberId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ReceiptShareId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("UnlinkedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClaimedByUserId");
+
+                    b.HasIndex("PlaceholderContactId");
+
+                    b.HasIndex("ReceiptId");
+
+                    b.HasIndex("ReceiptMemberId");
+
+                    b.HasIndex("ReceiptShareId");
+
+                    b.ToTable("receipt_member_claims", (string)null);
+                });
+
             modelBuilder.Entity("CostcoReceipts.Api.Data.Entities.ReceiptShare", b =>
                 {
                     b.Property<long>("Id")
@@ -433,6 +489,46 @@ namespace CostcoReceipts.Api.Migrations
                     b.Navigation("Contact");
 
                     b.Navigation("Receipt");
+                });
+
+            modelBuilder.Entity("CostcoReceipts.Api.Data.Entities.ReceiptMemberClaim", b =>
+                {
+                    b.HasOne("CostcoReceipts.Api.Data.Entities.User", "ClaimedBy")
+                        .WithMany()
+                        .HasForeignKey("ClaimedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CostcoReceipts.Api.Data.Entities.Contact", "PlaceholderContact")
+                        .WithMany()
+                        .HasForeignKey("PlaceholderContactId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("CostcoReceipts.Api.Data.Entities.Receipt", "Receipt")
+                        .WithMany()
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CostcoReceipts.Api.Data.Entities.ReceiptMember", "ReceiptMember")
+                        .WithMany()
+                        .HasForeignKey("ReceiptMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("CostcoReceipts.Api.Data.Entities.ReceiptShare", "ReceiptShare")
+                        .WithMany()
+                        .HasForeignKey("ReceiptShareId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ClaimedBy");
+
+                    b.Navigation("PlaceholderContact");
+
+                    b.Navigation("Receipt");
+
+                    b.Navigation("ReceiptMember");
+
+                    b.Navigation("ReceiptShare");
                 });
 
             modelBuilder.Entity("CostcoReceipts.Api.Data.Entities.ReceiptShare", b =>

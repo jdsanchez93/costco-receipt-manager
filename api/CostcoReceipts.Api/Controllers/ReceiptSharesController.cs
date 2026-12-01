@@ -49,7 +49,6 @@ public class ReceiptSharesController : ControllerBase
             CreatedAt = now,
             ExpiresAt = now.AddDays(expiresInDays),
             IsActive = true,
-            CurrentUses = 0,
         };
 
         _db.ReceiptShares.Add(share);
@@ -71,19 +70,25 @@ public class ReceiptSharesController : ControllerBase
             .AsNoTracking()
             .Where(s => s.ReceiptId == receiptId && s.IsActive)
             .OrderByDescending(s => s.CreatedAt)
+            .Select(s => new
+            {
+                Share = s,
+                // Claims still standing: an unlinked one didn't join anyone.
+                Claims = _db.ReceiptMemberClaims.Count(c => c.ReceiptShareId == s.Id && c.UnlinkedAt == null),
+            })
             .ToListAsync(ct);
 
-        var dtos = shares.Select(s => new ReceiptShareDto
+        var dtos = shares.Select(r => new ReceiptShareDto
         {
-            Id = s.Id,
-            ReceiptId = s.ReceiptId,
-            ShareToken = s.ShareToken,
-            ShareUrl = BuildShareUrl(s.ShareToken),
-            OwnerUserId = s.OwnerUserId,
-            CreatedAt = s.CreatedAt,
-            ExpiresAt = s.ExpiresAt,
-            IsActive = s.IsActive,
-            CurrentUses = s.CurrentUses,
+            Id = r.Share.Id,
+            ReceiptId = r.Share.ReceiptId,
+            ShareToken = r.Share.ShareToken,
+            ShareUrl = BuildShareUrl(r.Share.ShareToken),
+            OwnerUserId = r.Share.OwnerUserId,
+            CreatedAt = r.Share.CreatedAt,
+            ExpiresAt = r.Share.ExpiresAt,
+            IsActive = r.Share.IsActive,
+            ClaimCount = r.Claims,
         }).ToList();
 
         return Ok(dtos);

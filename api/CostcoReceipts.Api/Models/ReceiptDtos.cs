@@ -69,12 +69,18 @@ public class ReceiptMemberDto
     public long? AddedByMemberId { get; set; }
     public DateTime AddedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    /// <summary>
+    /// They joined by claiming a placeholder through a share link: its name,
+    /// for "Jane Doe · joined as John". Null otherwise, and in the receipts
+    /// list, which doesn't show it.
+    /// </summary>
+    public string? ClaimedAs { get; set; }
 
     /// <summary>
     /// Requires the ReceiptMember to be loaded with
     /// .Include(m => m.Contact).ThenInclude(c => c.User).
     /// </summary>
-    public static ReceiptMemberDto From(ReceiptMember m) => new()
+    public static ReceiptMemberDto From(ReceiptMember m, string? claimedAs = null) => new()
     {
         Id = m.Id,
         ReceiptId = m.ReceiptId,
@@ -86,6 +92,7 @@ public class ReceiptMemberDto
         AddedByMemberId = m.AddedByMemberId,
         AddedAt = m.AddedAt,
         UpdatedAt = m.UpdatedAt,
+        ClaimedAs = claimedAs,
     };
 }
 
@@ -135,7 +142,33 @@ public class ContactReceiptDto
 /// <summary>What the contacts page asks the owner to look at.</summary>
 public class ContactReviewDto
 {
+    /// <summary>Newest first.</summary>
+    public List<ClaimReviewDto> Claims { get; set; } = new();
+    /// <summary>Leaves out anyone a claim is already asking about.</summary>
     public List<DuplicateContactsDto> Duplicates { get; set; } = new();
+}
+
+/// <summary>
+/// Someone claimed a placeholder on one of the caller's receipts, which
+/// moved only that receipt to them. Is it the same person on the
+/// placeholder's other receipts, or behind other placeholders with that
+/// name? Each one confirmed is a merge into <see cref="Claimer"/>; dismissing
+/// says none of them are.
+/// </summary>
+public class ClaimReviewDto
+{
+    /// <summary>What dismissing names. Several claims of one name by one person show as one, the newest.</summary>
+    public long ClaimId { get; set; }
+    /// <summary>The receipt they claimed it on.</summary>
+    public string ReceiptId { get; set; } = string.Empty;
+    public DateTime ClaimedAt { get; set; }
+    /// <summary>The placeholder's name when it was claimed.</summary>
+    public string ClaimedAs { get; set; } = string.Empty;
+    public ContactDto Claimer { get; set; } = new();
+    /// <summary>The placeholder they claimed, while it is still on other receipts.</summary>
+    public ContactDto? Placeholder { get; set; }
+    /// <summary>Other placeholders with that name. None of these, or the placeholder, share a receipt with the claimer.</summary>
+    public List<ContactDto> SameName { get; set; } = new();
 }
 
 /// <summary>
@@ -321,12 +354,15 @@ public class SharedMemberDto
 {
     public long Id { get; set; }
     public string DisplayName { get; set; } = string.Empty;
+    /// <summary>There's an account behind this spot, so it can't be claimed.</summary>
+    public bool HasJoined { get; set; }
 
     /// <summary>Requires .Include(m => m.Contact).ThenInclude(c => c.User).</summary>
     public static SharedMemberDto From(ReceiptMember m) => new()
     {
         Id = m.Id,
         DisplayName = MemberNames.Of(m.Contact),
+        HasJoined = m.Contact.UserId is not null,
     };
 }
 
@@ -346,8 +382,19 @@ public class SharedReceiptResponse
     public string ReceiptId { get; set; } = string.Empty;
     public List<ReceiptItemDto> Items { get; set; } = new();
     public List<SharedMemberDto> Members { get; set; } = new();
+    /// <summary>
+    /// The uploader's spot, for "Ask Jordan to add you": whoever claims a
+    /// spot is introduced to them. Null if they've left the receipt.
+    /// </summary>
+    public long? OwnerMemberId { get; set; }
     public GeometryDto Geometry { get; set; } = new();
     public ShareInfoDto ShareInfo { get; set; } = new();
+}
+
+/// <summary>The receipt a claim joined, for the client to open.</summary>
+public class ClaimMemberResponse
+{
+    public string ReceiptId { get; set; } = string.Empty;
 }
 
 /// <summary>

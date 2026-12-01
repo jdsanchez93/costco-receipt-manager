@@ -15,6 +15,7 @@ public class AppDbContext : DbContext
     public DbSet<ReceiptMember> ReceiptMembers => Set<ReceiptMember>();
     public DbSet<ReceiptGeometry> ReceiptGeometries => Set<ReceiptGeometry>();
     public DbSet<ReceiptShare> ReceiptShares => Set<ReceiptShare>();
+    public DbSet<ReceiptMemberClaim> ReceiptMemberClaims => Set<ReceiptMemberClaim>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -159,6 +160,38 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(x => x.OwnerUserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<ReceiptMemberClaim>(e =>
+        {
+            e.ToTable("receipt_member_claims");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ReceiptId).HasMaxLength(64).IsRequired();
+            e.Property(x => x.ClaimedByUserId).HasMaxLength(128).IsRequired();
+            e.Property(x => x.PlaceholderName).HasMaxLength(256).IsRequired();
+
+            // Only the receipt going takes the record with it. Everything
+            // else it names can go first and leaves a null: see the entity.
+            e.HasOne(x => x.Receipt)
+                .WithMany()
+                .HasForeignKey(x => x.ReceiptId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.ReceiptMember)
+                .WithMany()
+                .HasForeignKey(x => x.ReceiptMemberId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.ReceiptShare)
+                .WithMany()
+                .HasForeignKey(x => x.ReceiptShareId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.ClaimedBy)
+                .WithMany()
+                .HasForeignKey(x => x.ClaimedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.PlaceholderContact)
+                .WithMany()
+                .HasForeignKey(x => x.PlaceholderContactId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

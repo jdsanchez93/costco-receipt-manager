@@ -11,7 +11,7 @@ namespace CostcoReceipts.Api.Controllers;
 
 /// <summary>
 /// The caller's address book: the people they have put on receipts they
-/// uploaded. Only ever the caller's own book — a contact id from someone
+/// uploaded, and anyone who joined one of those through a share link. Only ever the caller's own book — a contact id from someone
 /// else's is never readable or writable here, and reads as not found. The
 /// caller's self-contact is hidden throughout.
 /// </summary>
@@ -61,50 +61,80 @@ public class ContactsController : ControllerBase
     }
 
     /// <summary>
-    /// What the contacts page asks the caller to look at: placeholders that
-    /// share a name. Its length is the side nav's badge.
+    /// What the contacts page asks the caller to look at: claims on their
+    /// receipts, whose placeholders may be the claimer elsewhere too, and
+    /// placeholders that share a name. Its length is the side nav's badge.
     /// </summary>
     [HttpGet("review")]
     public async Task<IActionResult> GetReview(CancellationToken ct)
     {
         var userId = User.GetUserId()!;
         var book = await LoadBookAsync(userId, ct);
+        var review = new ContactReviewDto();
 
-        var groups = book
-            .Where(c => !c.HasAccount)
+        var placeholders = book.Where(c => !c.HasAccount).ToList();
+        review.Claims = await ClaimPromptsAsync(userId, book, placeholders, ct);
+
+        // A placeholder a claim asks about is that question's to settle, not
+        // also a duplicate's.
+        var asked = review.Claims
+            .SelectMany(c => c.SameName.Prepend(c.Placeholder))
+            .OfType<ContactDto>()
+            .Select(c => c.ContactId)
+            .ToHashSet();
+        var groups = placeholders
+            .Where(c => !asked.Contains(c.ContactId))
             .GroupBy(c => ContactMerger.NameKey(c.DisplayName))
             .Where(g => g.Count() > 1)
             .Select(g => g.ToList())
             .ToList();
-        if (groups.Count == 0) return Ok(new ContactReviewDto());
+        if (groups.Count == 0) return Ok(review);
 
-        var ids = groups.SelectMany(g => g).Select(c => c.ContactId).ToList();
-        var receiptsOf = (await _db.ReceiptMembers
-                .AsNoTracking()
-                .Where(m => ids.Contains(m.ContactId))
-                .Select(m => new { m.ContactId, m.ReceiptId })
-                .ToListAsync(ct))
-            .ToLookup(m => m.ContactId, m => m.ReceiptId);
+        var receiptsOf = await ReceiptsOfAsync(groups.SelectMany(g => g).Select(c => c.ContactId), ct);
 
         // The book is in recency order, and grouping keeps it, so each
         // group's first contact is its most recently used.
-        var review = new ContactReviewDto
-        {
-            Duplicates = groups
-                .Select(g => new DuplicateContactsDto
-                {
-                    DisplayName = g[0].DisplayName.Trim(),
-                    Contacts = g,
-                    // A contact is on a receipt at most once (unique index),
-                    // so a receipt id that repeats has two of them on it.
-                    CanMergeAll = g
-                        .SelectMany(c => receiptsOf[c.ContactId])
-                        .GroupBy(r => r)
-                        .All(r => r.Count() == 1),
-                })
-                .ToList(),
-        };
+        review.Duplicates = groups
+            .Select(g => new DuplicateContactsDto
+            {
+                DisplayName = g[0].DisplayName.Trim(),
+                Contacts = g,
+                // A contact is on a receipt at most once (unique index),
+                // so a receipt id that repeats has two of them on it.
+                CanMergeAll = g
+                    .SelectMany(c => receiptsOf[c.ContactId])
+                    .GroupBy(r => r)
+                    .All(r => r.Count() == 1),
+            })
+            .ToList();
         return Ok(review);
+    }
+
+    /// <summary>
+    /// "None of these are them": stops asking about a claim. It covers every
+    /// claim the prompt stood for — the claimer's, of placeholders with that
+    /// name — so an older one doesn't take its place.
+    /// </summary>
+    [HttpPost("claims/{claimId:long}/dismiss")]
+    public async Task<IActionResult> DismissClaim(long claimId, CancellationToken ct)
+    {
+        var userId = User.GetUserId()!;
+        var claim = await _db.ReceiptMemberClaims
+            .AsNoTracking()
+            .Where(c => c.Id == claimId && c.Receipt.OwnerUserId == userId)
+            .Select(c => new { c.ClaimedByUserId, c.PlaceholderName })
+            .FirstOrDefaultAsync(ct);
+        if (claim is null) return NotFound(new { error = "Claim not found" });
+
+        var key = ContactMerger.NameKey(claim.PlaceholderName);
+        var open = await _db.ReceiptMemberClaims
+            .Where(c => c.Receipt.OwnerUserId == userId && c.ClaimedByUserId == claim.ClaimedByUserId && c.DismissedAt == null)
+            .ToListAsync(ct);
+        var now = DateTime.UtcNow;
+        foreach (var c in open.Where(c => ContactMerger.NameKey(c.PlaceholderName) == key)) c.DismissedAt = now;
+        await _db.SaveChangesAsync(ct);
+
+        return NoContent();
     }
 
     /// <summary>A contact's page: the receipts they're on, and who they could be merged into.</summary>
@@ -277,6 +307,82 @@ public class ContactsController : ControllerBase
     }
 
     private static string ReceiptCount(int n) => n == 1 ? "1 receipt" : $"{n} receipts";
+
+    /// <summary>
+    /// One prompt per claimer and claimed name, from the newest such claim
+    /// the caller hasn't dismissed or unlinked. It suggests the placeholder
+    /// they claimed and any others with its name, leaving out any on no
+    /// receipts (nothing to move) or on a receipt with the claimer (a
+    /// different person, and the merge would refuse). A prompt with nothing
+    /// left to suggest is settled, and not shown.
+    /// </summary>
+    private async Task<List<ClaimReviewDto>> ClaimPromptsAsync(
+        string userId, List<ContactDto> book, List<ContactDto> placeholders, CancellationToken ct)
+    {
+        var claims = await _db.ReceiptMemberClaims
+            .AsNoTracking()
+            .Where(c => c.Receipt.OwnerUserId == userId && c.ClaimedByUserId != userId
+                && c.UnlinkedAt == null && c.DismissedAt == null)
+            .OrderByDescending(c => c.ClaimedAt)
+            .Select(c => new { c.Id, c.ReceiptId, c.ClaimedByUserId, c.PlaceholderContactId, c.PlaceholderName, c.ClaimedAt })
+            .ToListAsync(ct);
+        if (claims.Count == 0) return [];
+
+        var claimerIds = claims.Select(c => c.ClaimedByUserId).Distinct().ToList();
+        var claimerContactOf = await _db.Contacts
+            .AsNoTracking()
+            .Where(c => c.OwnerUserId == userId && c.UserId != null && claimerIds.Contains(c.UserId))
+            .ToDictionaryAsync(c => c.UserId!, c => c.ContactId, ct);
+        var byId = book.ToDictionary(c => c.ContactId);
+        var candidates = placeholders.Where(p => p.ReceiptCount > 0).ToList();
+        var receiptsOf = await ReceiptsOfAsync(
+            candidates.Select(c => c.ContactId).Concat(claimerContactOf.Values), ct);
+
+        var prompts = new List<ClaimReviewDto>();
+        // Newest first, and grouping keeps it.
+        foreach (var group in claims.GroupBy(c => (c.ClaimedByUserId, Key: ContactMerger.NameKey(c.PlaceholderName))))
+        {
+            if (!claimerContactOf.TryGetValue(group.Key.ClaimedByUserId, out var claimerContactId)
+                || !byId.TryGetValue(claimerContactId, out var claimer))
+                continue;
+
+            var theirs = receiptsOf[claimerContactId].ToHashSet();
+            var claimedIds = group.Select(c => c.PlaceholderContactId).OfType<long>().ToHashSet();
+            var suggested = candidates
+                .Where(p => claimedIds.Contains(p.ContactId) || ContactMerger.NameKey(p.DisplayName) == group.Key.Key)
+                .Where(p => !receiptsOf[p.ContactId].Any(theirs.Contains))
+                .ToList();
+            if (suggested.Count == 0) continue;
+
+            var newest = group.First();
+            var placeholder = suggested.FirstOrDefault(p => p.ContactId == newest.PlaceholderContactId)
+                ?? suggested.FirstOrDefault(p => claimedIds.Contains(p.ContactId));
+            prompts.Add(new ClaimReviewDto
+            {
+                ClaimId = newest.Id,
+                ReceiptId = newest.ReceiptId,
+                ClaimedAt = newest.ClaimedAt,
+                ClaimedAs = newest.PlaceholderName,
+                Claimer = claimer,
+                Placeholder = placeholder,
+                SameName = suggested.Where(p => p != placeholder).ToList(),
+            });
+        }
+        return prompts;
+    }
+
+    /// <summary>The receipts each of <paramref name="contactIds"/> is on.</summary>
+    private async Task<ILookup<long, string>> ReceiptsOfAsync(IEnumerable<long> contactIds, CancellationToken ct)
+    {
+        var ids = contactIds.Distinct().ToList();
+        if (ids.Count == 0) return Array.Empty<long>().ToLookup(id => id, _ => string.Empty);
+        return (await _db.ReceiptMembers
+                .AsNoTracking()
+                .Where(m => ids.Contains(m.ContactId))
+                .Select(m => new { m.ContactId, m.ReceiptId })
+                .ToListAsync(ct))
+            .ToLookup(m => m.ContactId, m => m.ReceiptId);
+    }
 
     /// <summary>
     /// Ids of the contacts on the receipt the caller uploaded most recently
